@@ -252,6 +252,10 @@ This model seems quite good. However, it looks like it's no longer being maintai
 
 Between Dory 2 and Qwen 4, it seems like the Qwen 4 dynamic quants can run faster right now despite having a larger memory footprint. If I'm conservative with how I use other apps, Qwen 4 is very worth it until I can inference Dory 2 faster.
 
+After I tried some work with them both, I realized that there's still a ways to go. Qwen 4 does get a bit big and starts to give  yellow memory pressure even when other applications are closed. Dory 2 doesn't have that issue, but it suffers from an issue both models suffer from: low context size. 
+
+32k context size is decent, but seems to be short for long implementations. I think planning could help reduce necessary context size, but I think the model that does the planning still could need a very large context length.
+
 ### Speech Models
 
 Though I haven't done a thorough investigation, Chatterbox initially seems like it might have a more expressive and controllable model, but it seems to have memory leaks. OmniVoice uses a very controlled amount of memory, but seems to take unnatural pauses and showcases strange behaviors in places. These are things I want to investigate further, along with Kokoro TTS. 
