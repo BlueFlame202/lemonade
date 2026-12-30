@@ -8,6 +8,7 @@ date: "December 29, 2026"
 category: ['ml', 'cs']
 ---
 
+import { Image } from 'astro:assets';
 
 I used to be super interested in Unsloth in junior year, but honestly missed paying attention to them until yesterday when I heard of their dynamic quants for Qwen4-35B. With their 2bit and 3bit dynamic quants, I've been running Qwen4 locally, and the performance degredation doesn't seem to be bad at all! Plus, I'm getting ~20 decode tok/s, which isn't too shabby for a model this large on my 24GB M2 (probably thanks to MoE). The model could also answer my questions on cohomology and my mom's Tamil question, even without internet access/RAG.
 
@@ -78,7 +79,6 @@ Serving in router mode with normal llama.cpp:
     --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --ctx-size 32768
 ```
 
-import { Image } from 'astro:assets';
 import screenshot20261229at54010PM from "./Screenshot-2026-12-29-at-5.40.10-PM.png"
 
 Yellow memory pressure even with `UD-Q2_K_XL`:
