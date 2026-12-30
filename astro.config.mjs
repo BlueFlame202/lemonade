@@ -11,13 +11,11 @@ import auth from 'auth-astro';
 import vercel from "@astrojs/vercel";
 
 import db from "@astrojs/db";
-import { previewScrollRestore } from "../../tools/lib/preview-scroll.mjs";
 
 // https://astro.build/config
-// Dev preview keeps its scroll position across reloads.
 export default defineConfig({
   site: 'https://aathreyakadambi.vercel.app/',
-  integrations: [previewScrollRestore(), react(), mdx(), sitemap(), db(), auth()],
+  integrations: [react(), mdx(), sitemap(), db(), auth()],
   output: "server",
   adapter: vercel(),
   vite: {
