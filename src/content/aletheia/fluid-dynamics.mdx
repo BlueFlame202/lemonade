@@ -119,7 +119,7 @@ Now let's imagine a little piece of swiss cheese (proceeds to draw an inclined p
 
 In the following, we're going to pretend we know some information: the density $\rho$ (a distribution on $\R^3$ representing mass), $\mathbf{F}_M$ (an idea of flux), and $Q$ (another distribution on $\R^3$ representing creation/destruction of mass).
 
-Consider any fixed region (volume) $V \in \R^3$, and imagine $\R^3$ filled with a fluid. The density of this fluid is given by $\rho(x,y,z,t)$. Then we can obtain a fwe quantities directly:
+Consider any fixed region (volume) $V \in \R^3$, and imagine $\R^3$ filled with a fluid. The density of this fluid is given by $\rho(x,y,z,t)$. Then we can obtain a few quantities directly:
 - **Total Mass of Fluid in Container:** $\int_V \rho \;dV$ (summing up the density function)
 - **Time Rate of Change of Total Mass of Fluid in Container:** $dM(t)/dt = \int_V \frac{\partial \rho}{\partial t} dV$
 - **Flux Through The Boundary/Surface (Rate of transport of mass from outside to inside):** $\dot{M}_{\text{transport}} = \int_{\partial V} \mathbf{F}_M \cdot \hat{n}\; dA =: \int_{\partial V} \mathbf{F}_M \cdot d\vec{A} = -\int_V \nabla \cdot \mathbf{F}_M\;dV$

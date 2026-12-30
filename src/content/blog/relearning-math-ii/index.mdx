@@ -8,11 +8,11 @@ date: "December 27, 2026"
 category: ["math"]
 ---
 
-I said I was planning on relearning math alongside lean, but haven't made too much progress on this. I've been reading some more modern stuff recently and then stumbled on *L. S. Pontryagin Selected Works*, a compilation of work by Pontryagin! Considering I'm interested in relearning Pontryagin duality, I will start with Volume IV (the only one available to me right now 😭).
+I said I was planning on relearning math alongside lean, but haven't made too much progress on this. I've been reading some more modern stuff recently and then stumbled on *L. S. Pontryagin Selected Works*, a compilation of work by Pontryagin! Considering I'm interested in relearning Pontryagin duality, I will start with Volume IV (the only one available to me right now 😭) and then go to Volume III and work backwards (lolz).
 
 That made me think about what the best order to relearn mathematics is. I'm thinking:
 
-1. Theory of Optimal Processes (based on Pontryagin's Vol. 4, ODEs + dynamical systems + numerical methods + optimal control)
+1. Theory of Optimal Processes (based on Pontryagin's Vol. 4, ODEs + dynamical systems + numerical methods + optimal control/variational calc)
 2. Measure Theory+Functional Analysis
 3. SDEs [NEW]
 4. Differential Geometry/Topology
@@ -26,7 +26,7 @@ Of course, I want to do more algebra and topology eventually. Part of that will 
 
 ## Lean
 
-The biggest barrier to me starting this project is honestly the Lean. What confuses me is how to type Lean so neatly the way it's done in Mathlib. When I was learning Lean on <a href="https://adam.math.hhu.de">this website</a>, it seemed pretty easy, and I finished a large part of the natural number game. I think I get a lot of the tactics, but I want is some minimal subset of Mathlib that I want to pull out and then extend myself.
+The biggest barrier to me starting this project is honestly the Lean. What confuses me is how to type Lean so neatly the way it's done in Mathlib. When I was learning Lean on <a href="https://adam.math.hhu.de">this website</a>, it seemed pretty easy, and I finished a large part of the natural number game. I think I get a lot of the tactics, but doing proofs in their interactive thing doesn't seem to teach me some of the more modern Lean syntax? Maybe I just haven't gotten far enough, but I felt like it was spending more time teaching me mathematics that I already knew rather than fresh Lean syntax relevant to results I care about.
 
 ## Clarifying the Vision
 
@@ -34,4 +34,8 @@ I was super impressed when once, in office hours, Professor Zworski at UC Berkel
 
 Because the point of mathematics is for mathematicians to use the results that they are convinced of. That is what my Lean library would be. It will be reflective of the proofs that I have personally read and formalized myself.
 
-I also think this is a good way of being more aware of Axiom of Choice use: I'm becoming more and more against the use of Axiom of Choice in life. Having not studied Type Theory yet, I've also been wondering whether we need and want ZFC or whether type theory somehow is different? I'll be reading more about these things soon.
+While it seems like a cool project, I think the biggest issue with it is that Mathlib already exists. I'd be spending an enormous amount of effort *alone* to create a resource that might not be applicable to a large number of people. Not to mention the struggle of figuring out the legality of publishing a formal version of an existing book.
+
+**So here's the deal.** I think what I really wnt to do is quickly read through releveant books in the above areas to re-solidify my own understanding of the fields. Then I'll add to `aletheia` (on this blog) and `sketches` (on orange juice) accordingly. In each sketch, I'll aim to attach a Lean certificate establishing a formal verification of the content of that sketch.
+
+I think this makes a lot more sense, as it will still be results customized to me while building off of Mathlib instead of re-inventing a large portion of it.

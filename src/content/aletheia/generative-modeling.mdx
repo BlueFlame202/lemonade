@@ -3,8 +3,267 @@ title: "Generative Modeling"
 description: ""
 image: "/img/pics/IMG_8716.webp"
 writer: "Aathreya Kadambi"
-date: "January 2026"
-category: ["ml", "cs"]
+date: "December 2026"
+category: ["ml", "cs", "science"]
 ---
 
-I decided to follow this MIT course: <a href="https://diffusion.csail.mit.edu/2025/index.html">Teleport!</a> As supplemental, I wanted to use some resources from Berkeley, so I'll be watching Peter Abbeel's Deep Unsupervised Learning course: <a href="https://www.youtube.com/watch?v=tFR6Likf4VI&list=PLwRJQ4m4UJjPIvv4kgBkvu_uygrV3ut_U">Teleport!</a>.
+I decided to follow this MIT course: <a href="https://diffusion.csail.mit.edu/2025/index.html">Teleport!</a> As supplemental, I wanted to use some resources from Berkeley, so I'll be watching Peter Abbeel's Deep Unsupervised Learning course: <a href="https://www.youtube.com/watch?v=tFR6Likf4VI&list=PLwRJQ4m4UJjPIvv4kgBkvu_uygrV3ut_U">Teleport!</a> Even though I'm technically following these, I thought I would probably have written them with different stylistic and notational/definition choices. I also wanted to consider some questions beyond what may have been posed in those notes. As such, I thought I would build these notes 
+- building theory from scratch, but 
+- referring to other notes wherever possible, and
+- aiming to connect the theory to cutting edge methods and models.
+
+I recommend reading these notes with the "Classic Earth" theme of this blog, it just feels right.
+
+$x \sim p$ will either mean that $x$ is a random variable with law or "distribution" $p$ or that $x$ is a sample (element from the range) from a random variable of law $p$. To make things easier, capital letters will usually be random variables while lower case letters will be numbers/vectors/samples. We will use law or distribution interchangeably. We will also assume measures happen to be absolutely continuous and thus have densities. Technically this fails in a few places but can be corrected for, and I've also assumed densities in places where I technically didn't need to. 
+
+In any case, I likely won't be very mathematically rigorous in these notes initially, and will fill details in with links to sketches over time. The initial goal was to not use much measure theory but trying to dive deep while staying rigorous forced me into an awkward middle ground.
+
+Since this material is relating to very recent methods in machine learning and modeling, I'd love to hear feedback and thoughts on where I could expand these notes! Feel free to email me at <a href="mailto:aathreyakadambi@gmail.com">aathreyakadambi@gmail.com</a>.
+
+## Table of Contents
+
+- <a href="#generation-is-sampling">Generation is Sampling</a>
+- <a href="#flow-matching">Flow Matching</a>
+    - <a href="#motivating-the-marginalization-trick">Motivating the Marginalization Trick</a>
+    - <a href="#the-marginalization-trick">The Marginalization Trick</a>
+    - <a href="#flow-and-flux">Flow and Flux</a>
+    - <a href="#continuity-equation-equivalence">Continuity Equation Equivalence</a>
+    - <a href="#flow-matching-loss">Flow Matching Loss</a>
+- <a href="#score-matching">Score Matching</a>
+    - <a href="#score-and-density-gradient">Score and Density Gradient</a>
+    - <a href="#fokker-planck-equivalence">Fokker-Planck Equivalence</a>
+- <a href="#flow-vs-score-matching">Flow vs. Score Matching</a>
+- <a href="#flow-matching-variants-and-relation-to-optimal-transport">Flow Matching Variants and Relation to Optimal Transport</a>
+    - <a href="#ot-cfm">OT-CFM</a>
+    - <a href="#rectified-flow-and-reflow">Rectified Flow and Reflow</a>
+    - <a href="#shrödinger-bridge">Shrödinger Bridge</a>
+- <a href="#guidance">Guidance</a>
+    - <a href="classifier-guidance">Classifier Guidance</a>
+    - <a href="classifier-free-guidance">Classifier-Free Guidance</a>
+    - <a href="cgm-relax-and-cgm-reward">CGM-relax and CGM-reward</a>
+    - <a href="conformix">ConforMix</a>
+- <a href="#confusions">Confusions</a>
+    - <a href="#densities-are-not-distributions">Densities are NOT Distributions</a>
+    - <a href="#pushforward-is-nonlinear">Pushforward is Nonlinear</a>
+
+## Generation is Sampling
+
+An important perspective is that "generation" is the same as sampling from a data distribution $x \sim p_{\text{data}}$.
+
+Bayesian statistics has had a long history of studying how to effectively sample. Generative modeling, however, has become most popular only recently. Later in this document, I'll consider how traditional Bayesian sampling differs from the generative models of the past decade.
+
+## Flow Matching
+
+With flow matching, we seek to learn a "flow" which "matches" an initial distribution $p_{\text{init}}$ to the data distribution $p_{\text{data}}$. We are not given the data distribution, but are instead given $N$ samples $\{z_i\}_{i=1}^N$. 
+
+In particular, it's difficult to sample from $p_{\text{data}}$ especially from limited information, but it is easy to sample from $p_{\text{init}}$ (since we can choose it to be easy). So if we can learn a flow that transforms samples from $p_{\text{init}}$ into samples from $p_{\text{data}}$, we've found a way to effectively sample from $p_{\text{data}}$, and even generate "new" samples.
+
+**Definition (Probability Path).** Define a **probability path** to be a parametrized set of distributions $p_t$ for $t \in [0, 1]$. We often write "$p_t$ is a probability path between $q_0$ and $q_1$" to mean that $p_0 = q_0$ and $p_1 = q_1$.
+
+**Definition (Flow).** So what exactly is a **flow**? Given a probability path $p_t$, it's simply a function $u_t : \R^d \rightarrow \R^d$ such that the solution to the ODE:
+<center>
+$$t \in [0, 1],\; x(t) \in \R^d$$<br/>
+$$x'(t) = u_t(x(t))$$
+</center>
+recovers the path: $\psi^t_\# p_0 = p_t$ where $\psi^t(x(0)) := x(t)$ is the flow map of the ODE.
+
+Now all we need to do is find a flow for any probability path between $p_{\text{init}}$ and $p_{\text{data}}$. Note that implicitly, the fact that a flow exists for a probability path must impose certain smoothness conditions on the path itself. We will ignore these complexities for the purposes of this article, but I will study them more carefully in my differential equations notes.
+
+### Motivating the Marginalization Trick
+
+To simplify things in the following arguments, let us from now on assume that PDFs exist.
+
+We would like some kind of map $\text{Flow}$ which takes in a probability density $f$ and outputs a corresponding flow $u_t$ from the $p_{\text{init}}$ to a distribution with density $f$. Of course, by itself, this should be nonunique without further constraints.
+
+Note that any density $f$ corresponding to a distribution $p$ is effectively an average over the point masses at potential samples, weighted by the data distribution itself (ignore the issues surrounding integrating Dirac deltas for now, I will reveal the geometric story that allows for this later)
+<center>
+$$f(x) = \int f(z)\delta_z(x)\;dz = \mathbb{E}_{Z \sim p}[\delta_{Z}]$$.
+</center>
+This motivates the following idea: identify how $\text{Flow}$ commutes with integrals and scalar factors, and aim to push $\text{Flow}$ onto $\delta_z(x)$, for which we can likely make a choice of analytical solutions. More generally, given flows from $p_{\text{init}}$ to the Dirac distributions $\delta_z$, we would like to reconstruct the flow from $p_{\text{init}}$ to $p_{\text{data}}$.
+
+Eventually, we could even approximate this full integral with just the finite expectation over samples.
+
+### The Marginalization Trick
+
+For each $z$, choose $p_{t, z}$ to be a probability path between $p_{\text{init}}$ and $\delta_z$, and further choose a flow $u_{t, z}$ for $p_{t,z}$ (for now, assume this exists, but see Example 10 from <a href="https://diffusion.csail.mit.edu/2026/docs/lecture_notes.pdf">the MIT notes</a> for proof). Let $Z \sim p_{\text{data}}$ and let $X_t\sim p_{t, Z}$. 
+
+Note that the marginals $f_t(x) = p(X_t = x)$ form a probability path between $p_{\text{init}}$ and $p_{\text{data}}$:
+<center>
+$$f_0(x) = p(X_0 = x) = \int f_{0, z}(x) f_{\text{data}}(z)\;dz = \int f_{\text{init}}(x)f_{\text{data}}(z)\;dz  = f_{\text{init}}(x)$$,<br/>
+$$f_1(x) = p(X_1 = x) = \int f_{1, z}(x) f_{\text{data}}(z)\;dz = \int \delta_z(x) f_{\text{data}}(z)\;dz = f_{\text{data}}(x)$$.
+</center>
+Here, the functions denoted by $f$ are the distributions corresponding to the distributions denoted by $p$ when they have the same subscript.
+
+What if we guess the weighted average: $\overline{u}_t(x) = \mathbb{E}_{Z}\left[u_{t, Z}(X_t) \mid X_t = x\right]$. Via Bayes' rule, this conditional expectation can be written out as:
+<center>
+$$\overline{u}_t(x) = \mathbb{E}_{Z}\left[u_{t, Z}(X_t) \mid X_t = x\right] = \int u_{t, z}(x) f(Z = z \mid X_t = x)\;dz = \int u_{t, z}(x) \frac{f_{t, z}(x)f_{\text{data}}(z)}{f_t(x)}\;dz$$
+</center>
+
+The big question is: is this $\overline{u}_t$ a flow for a probability path between $p_{\text{init}}$ and $p_{\text{data}}$? Finding the flow map for $\overline{u}_t$ would be mathematically strenuous (and I have not tried). Another perspective, however, drops out of considering the notion of flux.
+
+### Flow and Flux
+
+Suppose we do have some $u_t$ which works. Then it generates $p_t = \psi^t_\# p_{\text{init}}$ whose density can be denoted by $f_t$. Define flux:
+<center>
+$$j_t(x) = f_t(x) u_t(x) = \mathbb{E}_{X_t \sim f_t} \left[u_t(X_t) \delta_x(X_t)\right]$$
+</center>
+namely, flux is the mass at some point $x$ multiplied by the velocity at that point (mass flux, see <a href="https://en.wikipedia.org/wiki/Mass_flux#mwAdk">here</a> for more motivation, along with <a href="/aletheia/fluid-dynamics">my fluid dynamics notes</a>). Conservation of mass (which holds for probability densities) then implies the continuity equation:
+<center>
+$$\partial_t f_t(x) = -\nabla \cdot j_t$$
+</center> 
+
+An illustrative property of flux is that it is compatible with the way we have defined $\overline{u}$:
+<center>
+$$\overline{j}_t(x) = \mathbb{E}_{X_t\sim p_t}[\overline{u}_t(X_t)\delta_x(X_t)] = \mathbb{E}_{Z\sim p_{\text{data}}, X_t\sim p_{t,Z}}[u_{t,Z}(X_t)\delta_x(X_t)] = \mathbb{E}_{Z \sim p_{\text{data}}}[j_{t,Z}(x)] = \int j_{t,z}(x) f_{\text{data}}(z)\;dz$$.
+</center>
+so "marginal flux" is the expectation of "conditional flux". This will become important in the discussion of losses down the line.
+
+### Continuity Equation Equivalence
+
+The key mathematical trick is the following result which is somewhat related to the method of characteristics: (TODO, need to think about this and formalize this idea in differential equations notes)
+
+<div class="theorem">
+    **Theorem.** Let $p_t$ be a probability path. $u_t$ is a flow for $p_t$ if and only if $\partial_t f_t(x) = -\nabla \cdot (f_tu_t)$ where $f_t$ is the density of $p_t$.
+</div>
+
+For a proof, refer to my differential equations notes. 
+
+Via this theorem, it can be shown that $\overline{u}_t(x)$ is a flow for the marginal probability path $p(X_t = x)$ from two sections ago. This is left to the reader, or simply consult page 19 of <a href="https://diffusion.csail.mit.edu/2026/docs/lecture_notes.pdf">the MIT course notes</a>.
+
+### Flow Matching Loss
+
+We usually train a neural network to learn the flow via a parametric approximation $u_t^\theta$. As such, our loss should be:
+<center>
+$$\mathcal{L}_{FM}(u_t^\theta) = \mathbb{E}_{t\sim \text{Unif}, x\sim p_t}\left[\|u_t^\theta(x) - \overline{u}_t(x)\|^2 \right]$$.
+</center>
+Here, $\mathcal{L}_{FM}$ is pronounced "flow matching loss". On the other hand, computing $\overline{u}_t(x)$ is intractable since integrals are hard. So we can instead hope that minimizing: 
+<center>
+$$\mathcal{L}_{CFM}(u_t^\theta) = \mathbb{E}_{t\sim \text{Unif}, z\sim p_{\text{data}}, x\sim p_{t,z}}\left[\|u_t^\theta(x) - u_{t,z}(x)\|^2 \right]$$.
+</center>
+does the same thing. This loss is pronounced the "conditional flow matching loss". In fact, the two losses are the same up to a constant which can be seen via the proof of Theorem 12 on pages 20 and 21 of <a href="https://diffusion.csail.mit.edu/2026/docs/lecture_notes.pdf">the MIT course notes</a>. To summarize the proof, we can merely expand the quadratic form in the expectation and move around terms, and the key fact is really that 
+<center>
+$$\mathbb{E}_{t \sim \text{Unif}, x \sim p_t} \left[u_t^\theta(x)^\top \overline{u}_t(x)\right] = \mathbb{E}_{t\sim \text{Unif},z\sim p_{\text{data}}, x \sim p_{t,z}}\left[u_t^\theta(x)^\top u_{t,z}(x)\right]$$
+</center>
+which just comes from expanding out the integrals and collapsing all the terms. The expected squared magnitudes of $u_{t,z}$ and $\overline{u}_t$ are just constants in the loss.
+
+<div class="remark">
+**Remark.** Another way to justify the above equality is that since we take expectation over $z \sim p_{\text{data}}$ on the right and over $x$ on both sides (which turns the flows into fluxes), the two sides become the same by virtue of "marginal flux is expectation of conditional flux". The key idea is that we can swap the order of expectation via Fubini or other mathemmatical machinery.
+</div>
+
+## Score Matching
+
+Score matching is the technique used to train denoising-diffusion models, which have effectively the same setup as flow matching models, but with a score function instead of a flow function. The score of a density is simply defined by $s(x) = \nabla \log f(x)$. 
+
+They key idea is that learning a score function allows us to learn probability paths which are compatible with SDEs rather than ODEs. As such, let us define a "stochastic" flow:
+
+**Definition (Stochastic Flow).** Given a probability path $p_t$, a **stochastic flow** is a function $u_t : \R^d \rightarrow \R^d$ along with a number $\sigma_t$ such that the solution to the SDE:
+<center>
+$$t \in [0,1], X_0 \sim p_0$$<br/>
+$$dX_t = u_t(X_t)\;dt + \sigma_t\; dW_t$$
+</center>
+recovers the path: $\text{law }X_t = p_t$ for each $t$.
+
+### Score and Density Gradient
+
+In a similar manner to how flow and flux were paired in flow matching, the density gradient and score are paired in score matching. The score is an expectation of the density gradient, concentrated at a point:
+<center>
+$$\nabla f_t(x) = f_t(x) \nabla \log f_t(x) = \mathbb{E}_{X_t\sim p_t}[\nabla \log f_t(X_t) \delta_x(X_t)] = \mathbb{E}_{X_t\sim p_t}[s_t(X_t) \delta_x(X_t)]$$.
+</center>
+Analogously,
+<center>
+$$\nabla f_t(x) = \int \nabla f_{t,z}(x) f_{\text{data}}(z) \;dz$$,<br/>
+$$s_t(x) = \int s_{t,z}(x) \frac{f_{t,z}(x)f_{\text{data}}(z)}{f_t(x)}\;dz$$.
+</center>
+
+It should be no surprise then, that in the same way we train a neural network to learn the flow $u_t$ in the flow matching, we train a neural network to learn the score $s_t$ in score matching. At the very least, we can define very similar score matching and conditional score matching losses that work the same algebraically.
+
+The big question, though, is: beyond the algebraic similarities, does learning a score actually learn anything useful?
+
+### Fokker-Planck Equivalence
+
+It turns out that score matching allows us to learn probability paths which are compatible with stochastic differential equations instead of ordinary differential equations.
+
+<div class="strat">
+**Strategy.** Score matching allows us to learn probability paths which are compatible with SDEs as opposed to ODEs.
+</div>
+
+<div class="theorem">
+**Theorem.** Let $p_t$ be a probability path. $(u_t, \sigma_t)$ is a stochastic flow for $p_t$ if and only if $\partial_t f_t(x) = -\nabla \cdot (f_t u_t)(x) + \frac{\sigma^2}{2}\Delta f_t(x)$ where $f_t$ is the density of $p_t$.
+</div>
+
+The differential equation in the theorem above is known as the **Fokker-Planck equation** and is analogous to the continuity equation from before. From this, it is clear that if we adjust $\overline{u}_t$ (the solution to the flow problem in the previous section) to be $\overline{u}_t + \frac{\sigma^2}{2} s_t$, then the new function satisfies the Fokker-Planck equation and therefore now is a stochastic flow for the SDE. 
+
+### Denoising-Diffusion Models
+
+The other key feature of our problem is that for Gaussian probability paths, flows and scores are linear in $x$ and $z$. As such, flows corresponding to Gaussian probability paths can be reparametrized into scores for those paths, and vice versa. For this see Proposition 1 from page 26 of <a href="https://diffusion.csail.mit.edu/2026/docs/lecture_notes.pdf">the MIT course notes</a> (and recall Example 10 from pages 17 and 18). This allows us to reparametrize the stochastic flow PDE in terms of the score function $s_t$ for Gaussian probability paths.
+
+The key idea is that since the reparametrization holds for all the Gaussian probability paths, it also holds for the marginal score and flow. Via example 18 from <a href="https://diffusion.csail.mit.edu/2026/docs/lecture_notes.pdf">the MIT course notes</a>, our reparametrization gives us an SDE that is solely parametrized in terms of $s_t$ which we can simulate numerically to generate sample paths after learning the score.
+
+### Score Matching Loss
+
+Same deal:
+<center>
+$$\mathcal{L}_{SM}(u_t^\theta) = \mathbb{E}_{t\sim \text{Unif}, x\sim p_t}\left[\|s_t^\theta(x) - s_t(x)\|^2 \right]$$.
+$$\mathcal{L}_{CSM}(u_t^\theta) = \mathbb{E}_{t\sim \text{Unif}, z\sim p_{\text{data}}, x\sim p_{t,z}}\left[\|s_t^\theta(x) - s_{t,z}(x)\|^2 \right]$$.
+</center>
+
+As a note, technically, we should be cautious take expectation over $t < 1$. For $t = 1$, we may actually not have a well-defined density when we reduce to the empirical distribution of the data.
+
+## Flow vs. Score Matching
+
+### GLASS Flows
+
+## Flow Matching Variants and Relation to Optimal Transport
+
+### OT-CFM
+
+### Rectified Flow and Reflow
+
+### Shrödinger Bridge
+
+## Guidance
+
+### Classifier Guidance
+
+### Classifier-Free Guidance
+
+### CGM-relax and CGM-reward
+
+### ConforMix
+
+
+## Confusions
+
+When writing up this post, I actually made many mistakes initially that made me realize flaws in my own intuition. I'm a little embarrased I had to think for a while about these, but eh.
+
+### Densities are NOT Distributions
+
+When I first wrote this post, in trying to keep measure theory out of it, I thought I might be able to get away with writing notation where distributions could be interchanged with distributions to mean the same thing (to help justify the common notational abuse we see in documents written without measures). I got stuck at the pushforward step: $p_{\text{data}} = \psi^1_\# p_{\text{init}}$. If we hope to interpret $p_{\text{data}}$ and $p_{\text{init}}$ as densities there, rather than measures, the simple statement does not work, unfortunately. With PDFs, we have to worry about renormalization, and with CDFs, the issue is that CDFs really specify measures for very particular rectangular sets which get mapped to non-rectangular sets under preimage.
+
+So we really do need the language of measures to make this statement work so simply.
+
+In fact, I realized another misconception about densities: after I started writing my notes on SDEs where I kept thinking about how we could formulate probability without needing all of measure theory, I was thinking about densities based on CDF differentiability, where we could then take the "derivative" to get a PDF. What I realized though, is this isn't the best way to think about densities especially beyond one dimension. Really, we want to think of the density as coming from Radon-Nikodym via absolute continuity of a law w.r.t. the base probability measure.
+
+The interesting question then becomes: do we truly have densities in the case of the SDEs that I've been considering? 
+
+### Pushforward is Nonlinear
+
+When I was trying to re-discover flow matching myself, I initially wrote something like this:
+
+<div class="problem">
+We would like some kind of map $\text{Flow}$ which takes in a probability distribution $q$ and outputs a flow $\psi^t$ such that $q = \psi^t_\# p_{\text{init}}$.
+
+Interestingly, suppose we have two distributions $q_1$ and $q_2$, and they have flows $\psi^t_1$ and $\psi^t_2$. Then
+<center>
+$$\alpha q_1 + \beta q_2 = (\alpha \psi^1_{1,\#} + \beta \psi^1_{2,\#}) p_{\text{init}}$$.
+</center>
+
+In other words, even before finding the map $\text{Flow}$, we might desire that $\text{Flow}$ satisfies linearity over its input:
+<center>
+$$\text{Flow}(\alpha q_1 + \beta q_2) = \alpha \text{Flow}(q_1) + \beta \text{Flow}(q_2).$$
+</center>
+</div>
+
+The problem, though, of course, is that $(\alpha \psi^1_{1,\#} + \beta \psi^1_{2,\#}) \neq (\alpha \psi^1_{1} + \beta \psi^1_{2})_\#$, so in fact $\text{Flow}$ is not linear at all!
+
+This flawed intuition is probably a little bit embarrassing since I claim to have loved studying differential equations and fluids, but at the very least, it drove me to spend several hours figuring out where my misconceptions were.
