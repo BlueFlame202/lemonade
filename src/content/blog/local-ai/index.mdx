@@ -254,7 +254,9 @@ Between Dory 2 and Qwen 4, it seems like the Qwen 4 dynamic quants can run faste
 
 After I tried some work with them both, I realized that there's still a ways to go. Qwen 4 does get a bit big and starts to give  yellow memory pressure even when other applications are closed. Dory 2 doesn't have that issue, but it suffers from an issue both models suffer from: low context size. 
 
-32k context size is decent, but seems to be short for long implementations. I think planning could help reduce necessary context size, but I think the model that does the planning still could need a very large context length.
+32k context size is decent, but seems to be short for long implementations. I think planning could help reduce necessary context size, but I think the model that does the planning still could need a very large context length. I suspect that `Pi`'s system prompt is so large that it's limiting the tasks I can do, but I will be changing this in the coming days and seeing what combination works best: more efficient system prompt vs. increasing context size.
+
+Another odd thing for me is that Dory 2 doesn't seem to realize that it can use curl to search the web... I'll need to think about why that happens.
 
 ### Speech Models
 
