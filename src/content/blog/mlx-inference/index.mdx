@@ -1,0 +1,28 @@
+---
+title: "MLX Inference"
+description: ""
+image: "/img/pics/b165c5d4-ec46-4122-80c3-af02e0d11f59.webp"
+author: "Aathreya Kadambi"
+slug: "mlx-inference"
+date: "December 30, 2026"
+category: ["ml", "cs"]
+---
+
+As part of my recent goal of improving my local infrastructure, I've been playing around with inferencing models on my Macbook Pro recently. I feel like I've come to better understand kernels in some ways, and language models have also gotten substantially better at doing painfully repetitive coding tasks, even with kernels. 
+
+In this post I just wanted to mention some interesting speedups I found when inferencing on my Macbook Pro.
+
+### `bf16` vs `fp16` on M2 Macbook Pro
+
+I was benchmarking model inference for `Qwen3-4B` and realized (as per Claude) that `bf16` actually has lower bandwidth on M2 Macbook pros compared to `fp16`. This has actually been documented by other people as well (e.g. <a href="https://github.com/deepsweet/metal-fp32-bf16-fp16" />this github repo), so it's actually best to cast weights to `fp16` for inference.
+
+### Tiling Size
+
+It turns out that having 64x64 tiles can sometimes be faster (of course) than 32x32 tiles, except when you have an odd number of 32-token tiles. As such, using 32x32 tiles in that subcase and 64x64 tiles in the other is better than either.
+
+import { Image } from 'astro:assets';
+import qwen34bm2light from "./qwen3-4b-m2-light.svg"
+
+<center>
+<Image src={qwen34bm2light} alt="" layout="fullWidth" style="width: 60%; height: auto;" />
+</center>
