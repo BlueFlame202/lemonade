@@ -1,0 +1,268 @@
+---
+title: "Local AI"
+description: "Avoiding subscriptions and censorship"
+image: "/assets/local-ai/hopium.jpeg"
+author: "Aathreya Kadambi"
+slug: "local-ai"
+date: "December 29, 2026"
+category: ['ml', 'cs']
+---
+
+
+I used to be super interested in Unsloth in junior year, but honestly missed paying attention to them until yesterday when I heard of their dynamic quants for Qwen4-35B. With their 2bit and 3bit dynamic quants, I've been running Qwen4 locally, and the performance degredation doesn't seem to be bad at all! Plus, I'm getting ~20 decode tok/s, which isn't too shabby for a model this large on my 24GB M2 (probably thanks to MoE). The model could also answer my questions on cohomology and my mom's Tamil question, even without internet access/RAG.
+
+This all gives me a lot more hope for using a fully local AI setup in 2027, allowing me to fully move off of Claude Code (for research work) and Grok Build (for personal projects) by March. Then, I'll be able to revoke these coding apps' permissions to access parts of my filesystem and focus on building high-throughput custom models for my own tasks.
+
+import hopium from "./hopium.jpeg"
+
+<center>
+<Image src={hopium} alt="" layout="fullWidth" style="width: 40%; height: auto;" />
+</center>
+
+These are all heuristics, but that's what this post is for: **a heuristic comparison of local AI on *my* hardware (just my M2 for now since I'm relatively afk).** In this post I just want to get things running. I'll scope out a more scientific comparison in a future post.
+
+Some models I want to investigate:
+- Qwen4, Dory2
+  - Potentially useful for code and local autoformalization
+  - Loop transformers seem very promising, especially with this framing of the middle portion being intuitively some kind of a "filtering"/"reasoning" "operator" and I want to study/read about this more
+  - Given its size, Dory2 seems much more amenable to training/fine-tuning
+- OmniVoice, Chatterbox TTS
+  - I've been thinking about TTS to help myself learn languages and also clone/design my voice for personal experiments
+  - I'm also interested in Kokoro TTS considering it takes phoneme-only input (maybe future blog post). 
+
+Video generation models kinda feel weird to me, but they've been gaining wide-spread acceptance, especially with the growing popularity of microdramas and short-form AI content. 
+
+I've always wanted to do sound-engineering as as a side-hobby, so I'll probably investigate general audio models as well at some point (after I get a chance to try audio engineering myself). 
+
+Finally, world models and robotics environments are on my bucket list also; I'm working on re-engineering my Roomba right now and creating a digital twin of my parent's home, after which I think I'll be able to have more fun on that end.
+
+## Inference and Harness Stack
+
+For the language models in this post, I'll be using:
+- `llama.cpp`
+- `Pi` harness
+
+and that's pretty much all of the magic! I would've liked to use `mlx` or `vllm`, but `llama.cpp` is really easy for now. I'll reserve it (and a comparison) for a future post. Based on my past benchmarks, `mlx` exceeds `llama.cpp` in decode throughput, so that'll be a meaningful direction. I'm not sure if `vllm` is optimal for single-computer setups, but that's a point I want to investigate as well.
+
+I followed this doc to connect `llama.cpp` to `pi`: https://docs.earendil.com/pi/latest/llama-cpp. As a remark, I've installed <a href="https://pi.dev/packages/pi-permission-modes">`pi-permission-modes`</a> for now, but I need to investigate the pros and cons of different permission mode packages and read more into their source code. Apparently network sandboxing is an interesting point of study here and `pi-permission-modes` might be good for this, but I'll need to investigate.
+
+For the speech models, they seem to all sort of use different setups, rather than going through some unified serving code.
+
+## Model-Specific Setup 
+### `unsloth/Qwen4-35B-A3B-GGUF`
+
+The setup on `llama.cpp` is too easy. First I tested each model directly on llama.cpp to test memory pressure and token throuput using the following commands. I know the Unsloth folks seem to be saying that the 4-bit quants should work on 21-25GB chips, but I don't think that's realistic unless it's a dedicated chip. Since I'm using my Mac for other things, 4-bit quants don't seem possible and raise OOM errors. Maybe I'm missing some magic though. Even the 3-bit and larger 2-bit quants seem to put my memory pressure in the yellow range. `IQ2_XSS` seems to barely stay in the green range when I keep just my custom notes app, Safari, and llama.cpp/pi running.
+
+For the 3-bit quant:
+```
+./llama.cpp/build/bin/llama-server \                                         
+    -hf unsloth/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS \                                                 
+    --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
+    --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+```
+
+For the 2-bit quant:
+```
+./llama.cpp/build/bin/llama-server \
+    -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL \
+    --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
+    --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+```
+
+Of course, this can be easily modified for other quants also. I think there might be a script (or maybe I should just add it manually) to alias `llama-server` to the executable in `bin`, but for now I'm just doing it manually since I built from source.
+
+Serving in router mode with normal llama.cpp:
+```
+./llama.cpp/build/bin/llama-server \
+    --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
+    --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --ctx-size 32768
+```
+
+import { Image } from 'astro:assets';
+import screenshot20261229at54010PM from "./Screenshot-2026-12-29-at-5.40.10-PM.png"
+
+Yellow memory pressure even with `UD-Q2_K_XL`:
+<center>
+<Image src={screenshot20261229at54010PM} alt="" layout="fullWidth" style="width: 60%; height: auto;" />
+  </center>
+
+And some timings:
+```
+[58921] 0.53.703.273 I slot print_timing: id  0 | task 0 | n_gen =    100, tg =  20.66 t/s, tg_3s =  20.87 t/s
+[58921] 0.56.706.839 I slot print_timing: id  0 | task 0 | n_gen =    163, tg =  20.78 t/s, tg_3s =  20.98 t/s
+[58921] 0.59.726.174 I slot print_timing: id  0 | task 0 | n_gen =    227, tg =  20.90 t/s, tg_3s =  21.20 t/s
+[58921] 1.02.763.178 I slot print_timing: id  0 | task 0 | n_gen =    292, tg =  21.01 t/s, tg_3s =  21.40 t/s
+[58921] 1.05.773.995 I slot print_timing: id  0 | task 0 | n_gen =    356, tg =  21.05 t/s, tg_3s =  21.26 t/s
+[58921] 1.08.797.423 I slot print_timing: id  0 | task 0 | n_gen =    417, tg =  20.92 t/s, tg_3s =  20.18 t/s
+[58921] 1.11.832.187 I slot print_timing: id  0 | task 0 | n_gen =    481, tg =  20.94 t/s, tg_3s =  21.09 t/s
+[58921] 1.14.857.578 I slot print_timing: id  0 | task 0 | n_gen =    545, tg =  20.97 t/s, tg_3s =  21.15 t/s
+[58921] 1.17.871.510 I slot print_timing: id  0 | task 0 | n_gen =    607, tg =  20.92 t/s, tg_3s =  20.57 t/s
+[58921] 1.20.907.372 I slot print_timing: id  0 | task 0 | n_gen =    670, tg =  20.91 t/s, tg_3s =  20.75 t/s
+[58921] 1.23.935.658 I slot print_timing: id  0 | task 0 | n_gen =    735, tg =  20.96 t/s, tg_3s =  21.46 t/s
+[58921] 1.26.981.559 I slot print_timing: id  0 | task 0 | n_gen =    799, tg =  20.96 t/s, tg_3s =  21.01 t/s
+[58921] 1.28.595.043 I slot print_timing: id  0 | task 0 | prompt eval time =   41748.65 ms /  9066 tokens (    4.60 ms per token,   217.16 tokens per second)
+[58921] 1.28.595.053 I slot print_timing: id  0 | task 0 |        eval time =   39684.40 ms /   833 tokens (   47.70 ms per token,    20.97 tokens per second)
+[58921] 1.28.595.055 I slot print_timing: id  0 | task 0 |       total time =   81433.06 ms /  9899 tokens
+[58921] 1.28.595.057 I slot print_timing: id  0 | task 0 |    graphs reused =        826
+[58921] 1.28.595.059 I slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+[58921] 1.28.599.968 I slot      release: id  0 | task 0 | stop processing: n_tokens = 9898, truncated = 0
+```
+
+### `nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF`
+
+For Dory2, we actually need to use a fork of `llama.cpp`, since the integration is currently pending a merge request. Follow <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF#build-on-apple-silicon">this setup</a>.
+
+Then, you can run:
+```
+./llama.cpp-dory/build/bin/llama-server \
+    -hf nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF \
+    --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
+    --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+```
+for an initial test.
+
+As expected, Dory uses much less memory. To my surprise though, Dory is initially only reaching around 4-5 decode tok/s, which is only 20-25% of what we hit with Qwen4. This is cause I used the same server command as for Qwen4.
+
+Changing to the Dory version:
+```
+./llama.cpp-dory/build/bin/llama-server \
+    -ngl 999 \                                                    
+    --load-mode none \
+    --ctx-size 32768 --parallel 1 \
+    --flash-attn on --no-context-shift \
+    --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0 \
+    --override-kv "dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:last_loop"
+```
+...still gets low (~7-8) decode token/s. In fact, it doesn't seem to just be me:
+- <a href="https://www.reddit.com/r/LocalLLM/comments/1ysb673/dory_2_no_way_a_4b_can_be_this_good/">Reddit: Dory 2? No way a 4B can be this good.</a>
+  - u/Tzimitsce's comment reported 65 tok/sec on a RTX 3080 with an IQ8 quant,
+  - u/ovrlrd1377 reported 70 tok/s on a RTX 3080.
+- <a href="https://www.youtube.com/watch?v=Re6Tkp_xZOI">YouTube: NVIDIA Dory 2.0 4B on a Mac: Loops 1 to 4 Tested</a>
+  - Uses a quantized version of Dory 2 (Dory2.0-4B-Q4_K_M) to get 10-30 tok/s depending on the number of loops.
+- <a href="https://huggingface.co/netprojects/Nemotron-Labs-Dory2.0-4B-MLX-8bit">An MLX implementation of Dory2</a>
+  - Gets 50-100 tok/s on the 8-bit quant, and 30-60 tok/s on the 16-bit quant, with an M5.
+  - I will save investigating this implementation for my MLX dive.
+- <a href="https://github.com/maralski/dory2-metal">No-dependency Dory2.0-4B using 8-bit quant that apparently reaches on the order of hundreds of tok/s!</a>
+  - There may be a noticable setup difference due to this guy using a M3, with 40 GPU cores, but otherwise they appear to get better performance than the MLX implementation, suggesting room for improvement within MLX or the implementation.
+
+Gemini corroborates the Reddit story by mentioning that the NVIDIA GPU performance might be better because the original performance tests were done primarily on NVIDIA GPUs, and they might have fused kernels that aren't yet ported to Metal. This could be an interesting area for effort.
+
+Still, I'm determined to see if the speedup that some of these people are seeing on Metal chips is because of the 8-bit quant, or if they have some other tricks up their sleeves. So before I move on, I'll try some other versions of Dory 2.
+
+### `superbolt-labs/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16-GGUF`
+
+Downloading for testing via HuggingFace:
+```
+./llama.cpp-dory/build/bin/llama-server \                                                  
+    -hf superbolt-labs/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16-GGUF:Q4_K_XL \                                                           
+    -ngl 999 \
+    --load-mode none \
+    --ctx-size 32768 --parallel 1 \                                
+    --flash-attn on --no-context-shift \
+    --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0 \
+    --override-kv "dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:last_loop"
+```
+
+This is better, with around 15-16 tok/s. Note that this is actually a 4-bit quant.
+
+### `roman220220/Dory2.0-4B-GGUF-jang-imatrix`
+
+Downloading for testing via HuggingFace:
+```
+./llama.cpp-dory/build/bin/llama-server \                                                  
+    -hf roman220220/Dory2.0-4B-GGUF-jang-imatrix \                                                           
+    -ngl 999 \
+    --load-mode none \
+    --ctx-size 32768 --parallel 1 \                                
+    --flash-attn on --no-context-shift \
+    --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0 \
+    --override-kv "dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:last_loop"
+```
+
+Also a bit better, but by less (only around 12 tok/s). This makes sense, since it is an 8-bit quant.
+
+### `Me-Daniel/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF`
+
+Downloading for testing via HuggingFace:
+```
+./llama.cpp-dory/build/bin/llama-server \
+    -hf Me-Daniel/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF \
+    -ngl 999 \
+    --load-mode none \
+    --ctx-size 32768 --parallel 1 \
+    --flash-attn on --no-context-shift \
+    --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0 \
+    --override-kv "dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:last_loop"
+```
+Which is around 15-16 tok/s, also with a Q4 quant (it's a dynamic quant).
+
+### dory2-metal
+
+I couldn't take it anymore and decided to try <a href="https://github.com/maralski/dory2-metal">this implementation</a> even though it doesn't use llama.cpp. The bench results:
+```
+➜  nn-inference dory bench
+8bit weights, loaded in 3.56 s
+loops   prose    code  rework   reading (tokens per second)
+1          30      36      78       300b
+2          24      29      52       201
+3          22      27      39       151
+4          18      24      31       121
+memory: 3.0 GB
+```
+so it looks like `llama.cpp` could be doing much better. Out of the box with 8-bit weights, it still looks like there is lots of potential for improvement. At this point, I think this is a project of its own and I'll postpone a further study for its own blog post. Since this isn't using `llama.cpp`.
+
+### OmniVoice
+
+OmniVoice is a voice model, and I won't use `llama.cpp` for that. Using their own demo, it doesn't really seem to use a ton of RAM:
+
+import screenshot20261229at104350PM from "./Screenshot-2026-12-29-at-10.43.50-PM.png"
+
+<center>
+<Image src={screenshot20261229at104350PM} alt="" layout="fullWidth" style="width: 40%; height: auto;" />
+</center>
+
+I gave OmniVoice a very short snippet of my own voice and had it generate audio for the sentence: "Hi, how are you doing? Today we're going to talk about how to solve calculus problems. I really want you to understand how to take the derivative of polynomials like x^2 + 2x." Here it is:
+
+<audio controls src="/assets/local-ai/audio.wav" />
+
+Notice the really long pause after the first question, which is kind of interesting. It also does sound a little like how I sound in the short clip I gave it. The speech is definitely not as uncanny as some of the AI reels I see sometimes, but the timing feels off.
+
+### Chatterbox
+
+I thought it was funny that the default voice used in the Chatterbox Turbo demo in HuggingFace sounds like literally every AI video right now:
+
+<audio controls src="/assets/local-ai/audio-chatterbox-turbo.wav" />
+
+and now cloning my own voice:
+
+<audio controls src="/assets/local-ai/test-2.wav" />
+
+on just "Hi, how are you doing?" but with high exagguration set 😭. The memory cost for this model seems to scale with the input length! So for the original sentence I tried with OmniVoice, it is pretty much overloading onto swap. Without exagguration:
+
+<audio controls src="/assets/local-ai/test-3.wav" />
+
+it gives me a British accent, lol.
+
+This model seems quite good. However, it looks like it's no longer being maintained and also has some memory leaks: <a href="https://github.com/resemble-ai/chatterbox/issues/218" target="_blank">Teleport!</a>
+
+## Heuristic Comparisons
+
+### Language Models
+
+Between Dory 2 and Qwen 4, it seems like the Qwen 4 dynamic quants can run faster right now despite having a larger memory footprint. If I'm conservative with how I use other apps, Qwen 4 is very worth it until I can inference Dory 2 faster.
+
+### Speech Models
+
+Though I haven't done a thorough investigation, Chatterbox initially seems like it might have a more expressive and controllable model, but it seems to have memory leaks. OmniVoice uses a very controlled amount of memory, but seems to take unnatural pauses and showcases strange behaviors in places. These are things I want to investigate further, along with Kokoro TTS. 
+
+## Future Post Debt
+
+Lots of post debt accumulated, I may never get to posting about all of these, but at the very least I hope to explore them. I'd also love to see blog posts or investigations done by other people on these points!
+
+- Exploration of `Pi` permission modes
+- Getting an optimal Dory 2 setup on `llama.cpp`, `mlx`, or `vllm` (concrete comparisons and thorough breakdown of performance)
+- Investigating whether Qwen 4 can be served faster or more efficiently, better dynamic quants, or distributed serving with network transfers hidden behind computation
+- The secrets behind dynamic quants
+- The secrets behind loop transformers?
+- Patching Chatterbox and trying OmniVoice more thoroughly
+- Kokoro TTS investigation?
